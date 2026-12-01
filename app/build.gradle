@@ -1,0 +1,66 @@
+plugins {
+    id 'com.android.application'
+}
+
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+}
+
+android {
+    namespace 'ru.ily.messenger'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'ru.ily.messenger'
+        minSdk 26
+        targetSdk 34
+        versionCode 20
+        versionName '2.0'
+        buildConfigField 'String', 'API_BASE', '"https://ily-magic.ru"'
+        buildConfigField 'String', 'API_FALLBACK', '"http://ily-magic.ru"'
+        buildConfigField 'String', 'APP_PATH', '"/messenger/index.html"'
+        resValue 'string', 'app_name', 'Клуб ILY'
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('ILY_KEYSTORE')
+            if (ks != null && ks.length() > 0) {
+                storeFile file(ks)
+                storePassword System.getenv('ILY_KEYSTORE_PASS')
+                keyAlias System.getenv('ILY_KEY_ALIAS')
+                keyPassword System.getenv('ILY_KEY_PASS')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.firebase:firebase-messaging:24.0.0'
+}
