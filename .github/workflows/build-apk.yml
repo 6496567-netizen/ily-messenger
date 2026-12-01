@@ -1,0 +1,92 @@
+name: Build ILY Messenger APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Android SDK 34
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Firebase config
+        env:
+          GS: ${{ secrets.ILY_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GS" ]; then
+            printf '%s' "$GS" > app/google-services.json
+            echo "firebase: enabled"
+          else
+            echo "firebase: skipped, push will activate later"
+          fi
+
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.ILY_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ILY_KEYSTORE_PASS }}
+          K_ALIAS: ${{ secrets.ILY_KEY_ALIAS }}
+          K_PASS: ${{ secrets.ILY_KEY_PASS }}
+        run: |
+          mkdir -p signing
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > signing/ily.jks
+            echo "ILY_KEYSTORE=$PWD/signing/ily.jks" >> $GITHUB_ENV
+            echo "ILY_KEYSTORE_PASS=$KS_PASS" >> $GITHUB_ENV
+            echo "ILY_KEY_ALIAS=$K_ALIAS" >> $GITHUB_ENV
+            echo "ILY_KEY_PASS=$K_PASS" >> $GITHUB_ENV
+          else
+            keytool -genkeypair -v -keystore signing/ily.jks -alias ily -keyalg RSA -keysize 2048 -validity 10000 -storepass ilyclub2026 -keypass ilyclub2026 -dname "CN=ILY Club, OU=ILY, O=ILY Magic Club, L=Moscow, C=RU"
+            echo "ILY_KEYSTORE=$PWD/signing/ily.jks" >> $GITHUB_ENV
+            echo "ILY_KEYSTORE_PASS=ilyclub2026" >> $GITHUB_ENV
+            echo "ILY_KEY_ALIAS=ily" >> $GITHUB_ENV
+            echo "ILY_KEY_PASS=ilyclub2026" >> $GITHUB_ENV
+          fi
+
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/ILY-Messenger.apk
+          SHA=$(sha256sum out/ILY-Messenger.apk | cut -d' ' -f1)
+          SIZE=$(stat -c%s out/ILY-Messenger.apk)
+          echo "### APK готов" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- файл: ILY-Messenger.apk" >> $GITHUB_STEP_SUMMARY
+          echo "- размер: $SIZE байт" >> $GITHUB_STEP_SUMMARY
+          echo "- sha256: $SHA" >> $GITHUB_STEP_SUMMARY
+          echo "sha256=$SHA"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ILY-Messenger-APK
+          path: out/ILY-Messenger.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ILY-KEYSTORE-SAVE-THIS
+          path: signing/ily.jks
+
+      - name: Release on tag
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/ILY-Messenger.apk
